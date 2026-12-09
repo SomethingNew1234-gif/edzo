@@ -88,12 +88,60 @@ function render() {
   renderTimer();
 }
 
-// Mozgó ábra: a kiinduló és a végpozíció fotója váltakozik
+// Mozgó figura: 3 fázis (1-2-3-2) ismétlődik
 function fig(id, cls = "") {
-  const f = IMG[id];
+  const f = FIG[id];
   if (!f) return `<div class="fig ${cls} nofig"><span>🏋️</span></div>`;
-  return `<div class="fig ${cls}"><img src="img/${f}_0.jpg" alt="" loading="lazy"><img class="b" src="img/${f}_1.jpg" alt="" loading="lazy"></div>`;
+  return `<div class="fig ${cls}">${[1, 2, 3].map(i => `<img class="f${i}" src="fig/${f.s}-${i}.svg" alt="" loading="lazy">`).join("")}</div>`;
 }
+// ---- Izomtérkép (saját rajz): elöl és hátul, fő izom piros, segítő narancs ----
+const MUSC_FROM_WG = { Core: ["abs", "obliques"], Glutes: ["glutes"], Quads: ["quads"], Chest: ["chest"], Shoulders: ["shoulders"], Back: ["lats", "traps"], Lats: ["lats"], "Upper Back": ["traps", "reardelts"], Triceps: ["triceps"], Hamstrings: ["hamstrings"], Biceps: ["biceps"], Calves: ["calves"], Forearms: ["forearms"], "Rear Delts": ["reardelts"], "Lower Back": ["lowerback"], Legs: ["quads"], "Posterior Chain": ["hamstrings", "glutes", "lowerback"], Adductors: ["adductors"], Hips: ["glutes"], Grip: ["forearms"] };
+const MUSC_FROM_HU = { mell: ["chest"], hát: ["lats", "traps"], váll: ["shoulders"], bicepsz: ["biceps"], tricepsz: ["triceps"], négyfejű: ["quads"], combhajlító: ["hamstrings"], farizom: ["glutes"], vádli: ["calves"], has: ["abs", "obliques"] };
+const MUSC_HU = { abs: "has", obliques: "ferde has", glutes: "farizom", quads: "combfeszítő", chest: "mell", shoulders: "váll", lats: "széles hát", traps: "csuklyás", triceps: "tricepsz", hamstrings: "combhajlító", biceps: "bicepsz", calves: "vádli", forearms: "alkar", reardelts: "hátsó váll", lowerback: "alsó hát", adductors: "combközelítő" };
+function musclesOf(id) {
+  const ex = EX[id], w = typeof FIG !== "undefined" && FIG[id];
+  const prim = new Set(w && w.p !== "Mobility" ? (MUSC_FROM_WG[w.p] || MUSC_FROM_HU[ex.muscle] || []) : (MUSC_FROM_HU[ex.muscle] || []));
+  const sec = new Set(); (w?.sec || []).forEach(s => (MUSC_FROM_WG[s] || []).forEach(k => !prim.has(k) && sec.add(k)));
+  return { prim: [...prim], sec: [...sec] };
+}
+function bodyMap(id, cls = "") {
+  const { prim, sec } = musclesOf(id);
+  const c = k => prim.includes(k) ? "#ef4444" : sec.includes(k) ? "#f59e0b" : "#3b4552";
+  const m = (dx, k, shapes) => shapes.map(s => s.replace("<", `<g transform="translate(${dx})"><`).replace(/\/>$/, ` fill="${c(k)}"/></g>`)).join("");
+  const sym = (k, l, r) => m(0, k, [l, r]);
+  const base = dx => `<g transform="translate(${dx})" fill="#262d36"><circle cx="50" cy="13" r="9"/><rect x="45" y="20" width="10" height="9" rx="3"/>
+    <path d="M33 31 Q50 26 67 31 L71 46 L64 58 L63 84 L66 99 L34 99 L37 84 L36 58 L29 46 Z"/><ellipse cx="42" cy="142" rx="6" ry="6"/><ellipse cx="58" cy="142" rx="6" ry="6"/>
+    <circle cx="20" cy="91" r="4"/><circle cx="80" cy="91" r="4"/><ellipse cx="41" cy="185" rx="6" ry="3"/><ellipse cx="59" cy="185" rx="6" ry="3"/></g>`;
+  const front = base(0) +
+    m(0, "traps", ['<path d="M40 28 L60 28 L66 33 L34 33 Z"/>']) +
+    sym("shoulders", '<ellipse cx="30" cy="38" rx="7" ry="7.5"/>', '<ellipse cx="70" cy="38" rx="7" ry="7.5"/>') +
+    sym("chest", '<path d="M49.5 34 L37 36 Q33 46 38 52 L49.5 52 Z"/>', '<path d="M50.5 34 L63 36 Q67 46 62 52 L50.5 52 Z"/>') +
+    sym("biceps", '<ellipse cx="26.5" cy="53" rx="5" ry="10"/>', '<ellipse cx="73.5" cy="53" rx="5" ry="10"/>') +
+    sym("forearms", '<ellipse cx="22.5" cy="75" rx="4.5" ry="11"/>', '<ellipse cx="77.5" cy="75" rx="4.5" ry="11"/>') +
+    m(0, "abs", ['<rect x="43" y="54" width="6.5" height="8" rx="2"/>', '<rect x="50.5" y="54" width="6.5" height="8" rx="2"/>', '<rect x="43" y="63.5" width="6.5" height="8" rx="2"/>', '<rect x="50.5" y="63.5" width="6.5" height="8" rx="2"/>', '<rect x="43" y="73" width="6.5" height="10" rx="2"/>', '<rect x="50.5" y="73" width="6.5" height="10" rx="2"/>']) +
+    sym("obliques", '<path d="M37 55 L42 55 L42 84 L38.5 83 Q36 70 37 55 Z"/>', '<path d="M63 55 L58 55 L58 84 L61.5 83 Q64 70 63 55 Z"/>') +
+    sym("quads", '<ellipse cx="41.5" cy="118" rx="7.5" ry="19"/>', '<ellipse cx="58.5" cy="118" rx="7.5" ry="19"/>') +
+    sym("adductors", '<ellipse cx="47.5" cy="106" rx="2.6" ry="9"/>', '<ellipse cx="52.5" cy="106" rx="2.6" ry="9"/>') +
+    sym("calves", '<ellipse cx="40.5" cy="162" rx="4.5" ry="15"/>', '<ellipse cx="59.5" cy="162" rx="4.5" ry="15"/>');
+  const B = 100;
+  const back = base(B) +
+    m(B, "traps", ['<path d="M50 23 L63 31 L50 50 L37 31 Z"/>']) +
+    sym2(B, "reardelts", '<ellipse cx="30" cy="38" rx="7" ry="7.5"/>', '<ellipse cx="70" cy="38" rx="7" ry="7.5"/>') +
+    sym2(B, "triceps", '<ellipse cx="26.5" cy="53" rx="5" ry="10"/>', '<ellipse cx="73.5" cy="53" rx="5" ry="10"/>') +
+    sym2(B, "forearms", '<ellipse cx="22.5" cy="75" rx="4.5" ry="11"/>', '<ellipse cx="77.5" cy="75" rx="4.5" ry="11"/>') +
+    sym2(B, "lats", '<path d="M37 40 L48 51 L46.5 70 Q38 64 35 50 Z"/>', '<path d="M63 40 L52 51 L53.5 70 Q62 64 65 50 Z"/>') +
+    m(B, "lowerback", ['<rect x="44" y="64" width="12" height="18" rx="4"/>']) +
+    sym2(B, "glutes", '<ellipse cx="43" cy="92" rx="7.5" ry="8"/>', '<ellipse cx="57" cy="92" rx="7.5" ry="8"/>') +
+    sym2(B, "hamstrings", '<ellipse cx="42" cy="120" rx="7" ry="17"/>', '<ellipse cx="58" cy="120" rx="7" ry="17"/>') +
+    sym2(B, "calves", '<ellipse cx="41" cy="158" rx="6" ry="13"/>', '<ellipse cx="59" cy="158" rx="6" ry="13"/>');
+  function sym2(dx, k, l, r) { return m(dx, k, [l, r]); }
+  return `<svg class="bodymap ${cls}" viewBox="0 0 200 202" aria-label="Izomtérkép"><text x="50" y="199" text-anchor="middle">elöl</text><text x="150" y="199" text-anchor="middle">hátul</text>${front}${back}</svg>`;
+}
+function muscleLegend(id) {
+  const { prim, sec } = musclesOf(id);
+  return `<div class="legend"><span><i style="background:#ef4444"></i>${prim.map(k => MUSC_HU[k]).join(", ") || "–"}</span>${sec.length ? `<span><i style="background:#f59e0b"></i>${sec.map(k => MUSC_HU[k]).join(", ")}</span>` : ""}</div>`;
+}
+
 function ring(v, max, color, label, val, sub, onclick) {
   const p = Math.min(1, v / max || 0), R = 34, C = 2 * Math.PI * R;
   return `<div class="ring" onclick="${onclick}"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="${R}" stroke="#252c35" stroke-width="8" fill="none"/>
@@ -188,7 +236,7 @@ function focusView() {
     <div class="grow"><div class="prog">${a.ex.map((x, k) => `<i class="${x.sets.every(z => z.done) ? "done" : k === i ? "cur" : ""}" onclick="gotoEx(${k})"></i>`).join("")}</div>
     <div class="mute" style="text-align:center;margin-top:4px">${esc(a.name)} · ${i + 1}/${a.ex.length} gyakorlat · ${mins} perc</div></div>
     <button class="icon" onclick="finishWorkout()" title="Befejezés">🏁</button></div>
-  ${fig(e.id, "bigfig")}
+  <div class="figwrap">${fig(e.id, "bigfig")}<div class="mapbox">${bodyMap(e.id)}</div></div>${muscleLegend(e.id)}
   <div class="fhead"><h2>${esc(ex.name)}</h2>
     <div class="mute">${e.sets.length} × ${e.min}–${e.max}${secs ? " mp" : " ismétlés"} · ${ex.muscle}${partner ? ` · <span class="ss">párban: ${esc(EX[partner.id].name)}</span>` : ""}</div>
     ${e.sug ? `<div class="hint">Legutóbb: ${e.sug.last}${e.sug.up ? ` → <b>emelj ${e.sug.kg} kg-ra! 💪</b>` : ""}</div>` : `<div class="hint">Első alkalom: válassz olyan súlyt, amivel még 2–3 ismétlés menne.</div>`}
@@ -262,7 +310,7 @@ function doSwap(i, id, perm) {
   if (perm) S.swaps[S.active.key + ":" + e.slot] = id;
   closeModal(); save(); render();
 }
-function showTip(id) { const x = EX[id]; modal(`${fig(id, "bigfig")}<h3 style="margin-top:12px">${esc(x.name)}</h3><div class="mute">${x.muscle} · ${x.equip} · ${x.type === "c" ? "összetett" : "izolációs"}</div><p>${esc(x.tip)}</p><button class="full" onclick="closeModal()">Bezár</button>`); }
+function showTip(id) { const x = EX[id]; modal(`<div class="figwrap">${fig(id, "bigfig")}<div class="mapbox">${bodyMap(id)}</div></div>${muscleLegend(id)}<h3 style="margin-top:12px">${esc(x.name)}</h3><div class="mute">${x.muscle} · ${x.equip} · ${x.type === "c" ? "összetett" : "izolációs"}</div><p>${esc(x.tip)}</p><button class="full" onclick="closeModal()">Bezár</button>`); }
 
 function wProg() {
   return (S.active ? `<button class="pri big full" style="margin-bottom:12px" onclick="wView='today';render()">▶ Vissza az edzéshez</button>` : "")
@@ -567,7 +615,8 @@ function vSettings() {
   <div class="card"><h3>Program</h3><label>Ciklus kezdete (a 6. hét deload)</label><input type="date" value="${S.programStart}" onchange="S.programStart=this.value;save()"></div>
   <div class="card"><h3>Biztonsági mentés</h3><div class="mute">Az adataid csak ezen a telefonon vannak. Havonta ments le egy fájlt (pl. Google Drive-ra), hogy telefoncserénél se vesszen el semmi.</div>
    <div class="row" style="margin-top:10px"><button class="grow" onclick="exportData()">⬇️ Mentés fájlba</button><button class="grow" onclick="$('#imp').click()">⬆️ Visszatöltés</button></div>
-   <input type="file" id="imp" accept=".json" style="display:none" onchange="importData(this.files[0])"></div>`;
+   <input type="file" id="imp" accept=".json" style="display:none" onchange="importData(this.files[0])"></div>
+  <div class="mute" style="text-align:center;margin:10px 0 20px;font-size:12px">Gyakorlat-ábrák: <a href="https://github.com/bryllim/workout-guide" style="color:inherit">Workout Guide</a> (Bryl Lim) és Everkinetic, <a href="https://creativecommons.org/licenses/by-sa/4.0/" style="color:inherit">CC BY-SA 4.0</a>, átszínezve. Izomtérkép: saját rajz.</div>`;
 }
 function saveProfile() {
   const p = { sex: $("#ps").value, age: +$("#pa").value, height: +$("#ph").value, weight: +$("#pw").value, bf: +$("#pb").value || null, act: +$("#pact").value, deficit: +$("#pdef").value };
