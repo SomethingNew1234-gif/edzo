@@ -88,12 +88,14 @@ function render() {
   renderTimer();
 }
 
-// Figura: listákban állókép, nagy nézetben lassú átúszás a kiinduló és a végpozíció között
+// Figura: állókép; nagy nézetben elhúzható a 3 fázis között (lapozás)
 function fig(id, cls = "") {
   const f = FIG[id];
   if (!f) return `<div class="fig ${cls} nofig"><span>🏋️</span></div>`;
-  return `<div class="fig ${cls}">${(/bigfig|herofig/.test(cls) ? [1, 3] : [1]).map(i => `<img class="f${i}" src="fig/${f.s}-${i}.svg" alt="">`).join("")}</div>`;
+  if (!/bigfig|herofig/.test(cls) || /herofig/.test(cls)) return `<div class="fig ${cls}"><img class="f1" src="fig/${f.s}-1.svg" alt=""></div>`;
+  return `<div class="fig ${cls} swipe"><div class="track" onscroll="figDots(this)">${[1, 2, 3].map(i => `<img src="fig/${f.s}-${i}.svg" alt="">`).join("")}</div><div class="fdots"><i class="on"></i><i></i><i></i></div><div class="fhint">‹ húzd ›</div></div>`;
 }
+function figDots(t) { const n = Math.round(t.scrollLeft / t.clientWidth); t.parentNode.querySelectorAll(".fdots i").forEach((d, i) => d.classList.toggle("on", i === n)); const h = t.parentNode.querySelector(".fhint"); if (h) h.remove(); }
 // ---- Izomtérkép (saját rajz): elöl és hátul, fő izom piros, segítő narancs ----
 const MUSC_FROM_WG = { Core: ["abs", "obliques"], Glutes: ["glutes"], Quads: ["quads"], Chest: ["chest"], Shoulders: ["shoulders"], Back: ["lats", "traps"], Lats: ["lats"], "Upper Back": ["traps", "reardelts"], Triceps: ["triceps"], Hamstrings: ["hamstrings"], Biceps: ["biceps"], Calves: ["calves"], Forearms: ["forearms"], "Rear Delts": ["reardelts"], "Lower Back": ["lowerback"], Legs: ["quads"], "Posterior Chain": ["hamstrings", "glutes", "lowerback"], Adductors: ["adductors"], Hips: ["glutes"], Grip: ["forearms"] };
 const MUSC_FROM_HU = { mell: ["chest"], hát: ["lats", "traps"], váll: ["shoulders"], bicepsz: ["biceps"], tricepsz: ["triceps"], négyfejű: ["quads"], combhajlító: ["hamstrings"], farizom: ["glutes"], vádli: ["calves"], has: ["abs", "obliques"] };
