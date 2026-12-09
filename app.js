@@ -76,69 +76,87 @@ function adaptiveTdee() {
 }
 
 // ---- Navigáció ----
-const TABS = [["ma", "🏠", "Ma"], ["edzes", "🏋️", "Edzés"], ["kaja", "🍽️", "Kaja"], ["halad", "📈", "Haladás"], ["beall", "⚙️", "Beállítás"]];
+const TABS = [["ma", "🏠", "Ma"], ["edzes", "🏋️", "Edzés"], ["kaja", "🍽️", "Kaja"], ["halad", "📈", "Haladás"]];
 function go(t) { S.tab = t; save(); render(); scrollTo(0, 0); }
 function render() {
   if (!S.profile && S.tab !== "beall") S.tab = "beall";
+  const focus = S.tab === "edzes" && S.active && wView === "today";
+  $("#nav").style.display = focus ? "none" : "";
   $("#nav").innerHTML = TABS.map(([k, i, l]) => `<button class="${S.tab === k ? "on" : ""}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join("");
   $("#app").innerHTML = { ma: vToday, edzes: vWorkout, kaja: vFood, halad: vProgress, beall: vSettings }[S.tab]();
   renderTimer();
+}
+
+// Mozgó ábra: a kiinduló és a végpozíció fotója váltakozik
+function fig(id, cls = "") {
+  const f = IMG[id];
+  if (!f) return `<div class="fig ${cls} nofig"><span>🏋️</span></div>`;
+  return `<div class="fig ${cls}"><img src="img/${f}_0.jpg" alt="" loading="lazy"><img class="b" src="img/${f}_1.jpg" alt="" loading="lazy"></div>`;
+}
+function ring(v, max, color, label, val, sub, onclick) {
+  const p = Math.min(1, v / max || 0), R = 34, C = 2 * Math.PI * R;
+  return `<div class="ring" onclick="${onclick}"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="${R}" stroke="#252c35" stroke-width="8" fill="none"/>
+    <circle cx="40" cy="40" r="${R}" stroke="${color}" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}" transform="rotate(-90 40 40)"/></svg>
+    <div class="rv"><b>${val}</b><small>${sub}</small></div><div class="rl">${label}</div></div>`;
 }
 
 // ---- MA ----
 function vToday() {
   const d = day(), t = S.targets, f = sumFoods(today());
   const ws = weekStart(today()), gymWeek = S.sessions.filter(s => s.date >= ws).length;
-  const next = PROGRAM[S.nextIdx % 4];
-  const cw = cycleWeek();
-  return `<h1>Szia! 👋</h1>
-  <div class="card"><div class="row between"><div><h3>${S.active ? "Folyamatban: " + esc(S.active.name) : "Következő edzés: " + next.name}</h3>
-    <div class="mute">Ezen a héten: ${gymWeek} / ${t.gym} edzés · ciklus ${cw}. hét${cw === 6 ? " (deload)" : ""}</div></div>
-    <button class="pri" onclick="go('edzes')">${S.active ? "Folytatás" : "Indítás"}</button></div></div>
-  <div class="card"><div class="row between"><h3>Kalória</h3><span class="mute">${fmt(f.kcal)} / ${fmt(t.kcal)} kcal</span></div>${bar(f.kcal, t.kcal)}
-    <div class="row" style="margin-top:10px;gap:14px">${[["Fehérje", f.p, t.p], ["Szénhidrát", f.c, t.c], ["Zsír", f.f, t.f]].map(([n, v, m]) => `<div class="grow"><div class="mute">${n}</div><b>${Math.round(v)}</b><span class="mute">/${m} g</span>${bar(v, m)}</div>`).join("")}</div>
-    <button class="sm" style="margin-top:12px" onclick="go('kaja')">+ Étel hozzáadása</button></div>
-  <div class="card"><div class="row between"><h3>💧 Víz</h3><span class="mute">${r1((d.water || 0) / 1000)} / ${t.water / 1000} L</span></div>${bar(d.water || 0, t.water)}
-    <div class="row" style="margin-top:10px"><button class="sm" onclick="water(-250)">−250</button><button class="sm grow" onclick="water(250)">+250 ml</button><button class="sm grow" onclick="water(500)">+500 ml</button></div></div>
-  <div class="card"><div class="row between"><h3>👟 Lépés</h3><span class="mute">cél: 8–12 ezer</span></div>${bar(d.steps || 0, t.steps)}
-    <div class="row" style="margin-top:10px"><input type="number" inputmode="numeric" placeholder="pl. 9500" value="${d.steps ?? ""}" onchange="setDay('steps',this.value)"></div></div>
-  <div class="card"><div class="row between"><h3>⚖️ Reggeli testsúly</h3><span class="mute">${trendText()}</span></div>
-    <div class="row" style="margin-top:8px"><input type="number" inputmode="decimal" step="0.1" placeholder="kg, ébredés után" value="${d.weight ?? ""}" onchange="setDay('weight',this.value)"></div></div>
+  const p = S.active ? PROGRAM[S.active.idx] : PROGRAM[S.nextIdx % 4];
+  const first = exOf(p.key, 0).id, cw = cycleWeek();
+  const dn = new Date().toLocaleDateString("hu-HU", { weekday: "long", month: "long", day: "numeric" });
+  return `<div class="row between"><div><div class="mute cap">${dn}</div><h1>Szia! 👋</h1></div><button class="icon" onclick="go('beall')">⚙️</button></div>
+  <div class="hero" onclick="go('edzes')">${fig(first, "herofig")}<div class="heroin">
+    <div class="pill">${S.active ? "Folyamatban" : "Mai edzés"}${cw === 6 ? " · deload hét" : ""}</div>
+    <h2>${p.name}</h2><div class="mute2">${p.items.length} gyakorlat · ~50 perc</div>
+    <button class="pri big">${S.active ? "Folytatás ▶" : "Kezdés ▶"}</button></div></div>
+  <div class="card"><div class="row between"><h3>Heti edzések</h3><span class="mute">${gymWeek} / ${t.gym}</span></div>
+    <div class="dots">${Array.from({ length: t.gym }, (_, i) => `<i class="${i < gymWeek ? "on" : ""}">${i < gymWeek ? "✓" : i + 1}</i>`).join("")}</div></div>
+  <div class="rings">
+    ${ring(f.kcal, t.kcal, "#4ade80", "Kalória", fmt(f.kcal), "/ " + fmt(t.kcal), "go('kaja')")}
+    ${ring(d.water || 0, t.water, "#38bdf8", "Víz", r1((d.water || 0) / 1000) + " L", "/ " + t.water / 1000 + " L", "water(250)")}
+    ${ring(d.steps || 0, t.steps, "#fbbf24", "Lépés", d.steps ? r1(d.steps / 1000) + "k" : "0", "/ " + t.steps / 1000 + "k", "askSteps()")}
+  </div>
+  <div class="quick"><button onclick="water(250)">💧<span>+ pohár víz</span></button><button onclick="askSteps()">👟<span>Lépések</span></button><button onclick="askWeight()">⚖️<span>${d.weight ? d.weight + " kg" : "Súly"}</span></button><button onclick="go('kaja')">🍽️<span>Étel</span></button></div>
+  <div class="card"><div class="row between"><h3>Fehérje</h3><span class="mute">${Math.round(f.p)} / ${t.p} g</span></div>${bar(f.p, t.p)}
+    <div class="mute" style="margin-top:8px">${trendText() || "Mérd magad reggel, ébredés után, a súly gombbal."}</div></div>
   ${weekScore()}`;
 }
-function water(n) { const d = day(); d.water = Math.max(0, (d.water || 0) + n); save(); render(); }
+function water(n) { const d = day(); d.water = Math.max(0, (d.water || 0) + n); save(); render(); if (n > 0) toast(`+${n} ml víz 💧`); }
 function setDay(f, v) { const d = day(); d[f] = v === "" ? undefined : parseFloat(String(v).replace(",", ".")); save(); render(); }
+function askSteps() { const d = day(); modal(`<h3>👟 Mai lépésszám</h3><input id="qv" type="number" inputmode="numeric" value="${d.steps ?? ""}" placeholder="pl. 9500" autofocus><div class="row" style="margin-top:12px"><button onclick="closeModal()">Mégse</button><button class="pri grow" onclick="setDay('steps',$('#qv').value);closeModal()">Mentés</button></div>`); setTimeout(() => $("#qv")?.focus(), 50); }
+function askWeight() { const d = day(); modal(`<h3>⚖️ Reggeli testsúly (kg)</h3><input id="qv" type="number" inputmode="decimal" step="0.1" value="${d.weight ?? ""}" placeholder="pl. 84.6"><div class="mute" style="margin-top:6px">Ébredés és WC után, evés előtt mérd. A napi ingadozás normális, az app a 7 napos átlagot figyeli.</div><div class="row" style="margin-top:12px"><button onclick="closeModal()">Mégse</button><button class="pri grow" onclick="setDay('weight',$('#qv').value);closeModal()">Mentés</button></div>`); setTimeout(() => $("#qv")?.focus(), 50); }
 function trendText() {
   const a = avgWeight(today(), 7), b = avgWeight(addDays(today(), -7), 7);
   if (!a) return "";
-  return `7 napos átlag: ${a} kg${b ? ` (${a - b > 0 ? "+" : ""}${r1(a - b)})` : ""}`;
+  return `Súly 7 napos átlag: ${a} kg${b ? ` (${a - b > 0 ? "+" : ""}${r1(a - b)} kg az előző héthez)` : ""}`;
 }
 function avgWeight(end, n) { const v = []; for (let i = 0; i < n; i++) { const w = S.days[addDays(end, -i)]?.weight; if (w) v.push(w); } return v.length ? r1(v.reduce((a, b) => a + b, 0) / v.length) : null; }
 function weekScore() {
   const wk = weekStart(today()), ws = S.startDate && S.startDate > wk ? S.startDate : wk; const n = Math.floor((new Date(today()) - new Date(ws)) / 864e5) + 1;
   let pts = 0, max = 0;
   for (let i = 0; i < n; i++) { const d = S.days[addDays(ws, i)] || {}; max += 3; if ((d.steps || 0) >= 8000) pts++; if ((d.water || 0) >= S.targets.water * 0.9) pts++; const k = sumFoods(addDays(ws, i)).kcal; if (k > 0 && k <= S.targets.kcal * 1.05) pts++; }
-  const gym = S.sessions.filter(s => s.date >= ws).length; pts += gym * 2; max += Math.max(1, Math.round(S.targets.gym * (8 - Math.max(1, 8 - n)) / 7)) * 2; pts = Math.min(pts, max);
+  const gym = S.sessions.filter(s => s.date >= ws).length; pts += gym * 2; max += Math.max(1, Math.round(S.targets.gym * n / 7)) * 2; pts = Math.min(pts, max);
   const p = Math.round((pts / max) * 100);
-  return `<div class="card"><h3>Heti teljesítés: ${p}%</h3><div class="mute">Nem kell tökéletesnek lenni: a heti 80% felett már nagyon jól haladsz. Egy kihagyott nap nem nulláz le semmit.</div>${bar(pts, max)}</div>`;
+  return `<div class="card"><div class="row between"><h3>Heti teljesítés</h3><b style="color:var(--acc)">${p}%</b></div>${bar(pts, max)}<div class="mute" style="margin-top:6px">80% felett már nagyon jól haladsz. Egy kihagyott nap nem nulláz le semmit.</div></div>`;
 }
 
 // ---- EDZÉS ----
 let wView = "today";
 function vWorkout() {
-  const seg = `<div class="seg">${[["today", "Mai edzés"], ["prog", "Program"], ["lib", "Könyvtár"], ["hist", "Napló"]].map(([k, l]) => `<button class="${wView === k ? "on" : ""}" onclick="wView='${k}';render()">${l}</button>`).join("")}</div>`;
-  return `<h1>Edzés</h1>${seg}${{ today: wToday, prog: wProg, lib: wLib, hist: wHist }[wView]()}`;
+  if (S.active && wView === "today") return focusView();
+  const seg = `<div class="seg">${[["today", "Edzés"], ["prog", "Program"], ["lib", "Gyakorlatok"], ["hist", "Napló"]].map(([k, l]) => `<button class="${wView === k ? "on" : ""}" onclick="wView='${k}';render()">${l}</button>`).join("")}</div>`;
+  return `<h1>Edzés</h1>${seg}${{ today: wPick, prog: wProg, lib: wLib, hist: wHist }[wView]()}`;
 }
-function wToday() {
-  if (!S.active) {
-    const cw = cycleWeek();
-    return `<div class="card"><h3>Válaszd ki a mai edzést</h3>${cw === 6 ? `<div class="mute" style="color:var(--warn)">6. hét: deload. Fele annyi sorozat, kb. 10%-kal kisebb súly.</div>` : ""}
-    <div class="list">${PROGRAM.map((p, i) => `<div class="row between"><div><b>${p.name}</b>${i === S.nextIdx % 4 ? ' <span class="tag acc">következő</span>' : ""}<div class="mute">${p.items.map((_, j) => exOf(p.key, j).name).slice(0, 3).join(", ")}…</div></div><button class="${i === S.nextIdx % 4 ? "pri" : ""} sm" onclick="startWorkout(${i})">Indítás</button></div>`).join("")}</div></div>`;
-  }
-  const a = S.active, mins = Math.round((Date.now() - a.start) / 6e4);
-  return `<div class="row between"><h2 style="margin:0">${esc(a.name)}</h2><span class="mute">${mins} perc</span></div>
-  ${a.ex.map((e, i) => exCard(e, i)).join("")}
-  <div class="row" style="margin:16px 0"><button class="danger" onclick="cancelWorkout()">Elvetés</button><button class="pri grow" onclick="finishWorkout()">Edzés befejezése ✓</button></div>`;
+let pickIdx = null;
+function wPick() {
+  const i = pickIdx ?? S.nextIdx % 4, p = PROGRAM[i], cw = cycleWeek();
+  return `<div class="chips">${PROGRAM.map((q, j) => `<button class="${j === i ? "on" : ""}" onclick="pickIdx=${j};render()">${q.name}${j === S.nextIdx % 4 ? " •" : ""}</button>`).join("")}</div>
+  ${cw === 6 ? `<div class="card warn">Deload hét: fele annyi sorozat, kb. 10%-kal kisebb súly. Az app ezt automatikusan beállítja.</div>` : ""}
+  <div class="exlist">${p.items.map((it, j) => { const x = exOf(p.key, j); return `<div class="exrow" onclick="showTip('${x.id}')">${fig(x.id, "thumb")}<div class="grow"><b>${esc(x.name)}</b><div class="mute">${it[1]} × ${it[2]}–${it[3]}${SECONDS_EXERCISES.includes(x.id) ? " mp" : ""} · ${x.muscle}${it[4] ? ` · <span class="ss">párban ${it[4]}</span>` : ""}</div></div></div>`; }).join("")}</div>
+  <button class="pri big full" onclick="startWorkout(${i})">Kezdés ▶</button>`;
 }
 function suggest(item, ex) {
   const last = lastPerf(ex.id); if (!last) return null;
@@ -148,59 +166,84 @@ function suggest(item, ex) {
   const inc = ex.type === "c" && LOWER.includes(ex.muscle) ? 5 : 2.5;
   return { kg: allTop && kg > 0 ? kg + inc : kg, up: allTop && kg > 0, last: done.map(s => `${s.kg || 0}×${s.reps}`).join(", ") };
 }
-function exCard(e, i) {
-  const ex = EX[e.id], secs = SECONDS_EXERCISES.includes(e.id);
-  const sg = e.sug;
-  return `<div class="card"><div class="row between"><div><b>${e.ss ? `<span class="tag acc">SS-${e.ss}</span>` : ""}${esc(ex.name)}</b>
-    <div class="mute">${e.sets.length} × ${e.min}–${e.max}${secs ? " mp" : ""} · ${ex.muscle}</div></div>
-    <button class="ghost sm" onclick="openSwap(${i})">Csere</button></div>
-    ${sg ? `<div class="mute" style="margin-top:4px">Legutóbb: ${sg.last}${sg.up ? ` · <span style="color:var(--acc)">Emelj: ${sg.kg} kg</span>` : ""}</div>` : ""}
-    <div class="set mute" style="margin-top:8px"><span class="n">#</span><span class="n">kg</span><span class="n">${secs ? "mp" : "ism."}</span><span></span></div>
-    ${e.sets.map((s, j) => `<div class="set"><span class="n">${j + 1}</span>
-      <input type="number" inputmode="decimal" step="0.5" value="${s.kg ?? ""}" placeholder="${sg ? sg.kg : "kg"}" onchange="setSet(${i},${j},'kg',this.value)">
-      <input type="number" inputmode="numeric" value="${s.reps ?? ""}" placeholder="${e.max}" onchange="setSet(${i},${j},'reps',this.value)">
-      <button class="chk ${s.done ? "on" : ""}" onclick="doneSet(${i},${j})">✓</button></div>${s.pr ? '<div class="pr" style="margin-left:34px">🏆 Új rekord!</div>' : ""}`).join("")}
-    <div class="row" style="margin-top:6px"><button class="ghost sm" onclick="addSet(${i})">+ sorozat</button>${e.sets.length > 1 ? `<button class="ghost sm" onclick="delSet(${i})">− sorozat</button>` : ""}
-    <span class="grow"></span><button class="ghost sm" onclick="showTip('${e.id}')">Technika</button></div></div>`;
-}
 function startWorkout(i) {
   const p = PROGRAM[i], deload = cycleWeek() === 6;
-  S.active = { idx: i, key: p.key, name: p.name, start: Date.now(), date: today(), ex: p.items.map((it, j) => {
+  S.active = { idx: i, key: p.key, name: p.name, start: Date.now(), date: today(), cur: 0, ex: p.items.map((it, j) => {
     const ex = exOf(p.key, j), item = { sets: it[1], min: it[2], max: it[3] };
     const sg = suggest(item, ex); const n = deload ? Math.max(1, Math.ceil(it[1] / 2)) : it[1];
     const kg = sg ? (deload ? Math.round(sg.kg * 0.9 / 2.5) * 2.5 : sg.kg) : undefined;
-    return { id: ex.id, slot: j, min: it[2], max: it[3], ss: it[4], sug: sg && deload ? { ...sg, kg, up: false } : sg, sets: Array.from({ length: n }, () => ({ kg, done: false })) };
+    return { id: ex.id, slot: j, min: it[2], max: it[3], ss: it[4], sug: sg && deload ? { ...sg, kg, up: false } : sg, sets: Array.from({ length: n }, () => ({ kg, reps: it[3], done: false })) };
   }) };
-  save(); render();
+  wView = "today"; pickIdx = null; save(); render(); scrollTo(0, 0);
 }
+// Fókusz mód: egyszerre egy gyakorlat, nagy gombokkal
+function focusView() {
+  const a = S.active, i = a.cur, e = a.ex[i], ex = EX[e.id], secs = SECONDS_EXERCISES.includes(e.id);
+  const j = e.sets.findIndex(s => !s.done), allDone = a.ex.every(x => x.sets.every(s => s.done));
+  const s = e.sets[j] ?? e.sets[e.sets.length - 1];
+  const mins = Math.round((Date.now() - a.start) / 6e4);
+  const partner = e.ss && a.ex.find((x, k) => k !== i && x.ss === e.ss);
+  return `<div class="ftop"><button class="icon" onclick="wView='prog';render()" title="Program">☰</button>
+    <div class="grow"><div class="prog">${a.ex.map((x, k) => `<i class="${x.sets.every(z => z.done) ? "done" : k === i ? "cur" : ""}" onclick="gotoEx(${k})"></i>`).join("")}</div>
+    <div class="mute" style="text-align:center;margin-top:4px">${esc(a.name)} · ${i + 1}/${a.ex.length} gyakorlat · ${mins} perc</div></div>
+    <button class="icon" onclick="finishWorkout()" title="Befejezés">🏁</button></div>
+  ${fig(e.id, "bigfig")}
+  <div class="fhead"><h2>${esc(ex.name)}</h2>
+    <div class="mute">${e.sets.length} × ${e.min}–${e.max}${secs ? " mp" : " ismétlés"} · ${ex.muscle}${partner ? ` · <span class="ss">párban: ${esc(EX[partner.id].name)}</span>` : ""}</div>
+    ${e.sug ? `<div class="hint">Legutóbb: ${e.sug.last}${e.sug.up ? ` → <b>emelj ${e.sug.kg} kg-ra! 💪</b>` : ""}</div>` : `<div class="hint">Első alkalom: válassz olyan súlyt, amivel még 2–3 ismétlés menne.</div>`}
+    <div class="row" style="justify-content:center;gap:16px;margin-top:6px"><button class="ghost sm" onclick="showTip('${e.id}')">ℹ️ Technika</button><button class="ghost sm" onclick="openSwap(${i})">🔄 Csere</button></div></div>
+  <div class="setdots">${e.sets.map((z, k) => `<i class="${z.done ? "done" : k === j ? "cur" : ""}" onclick="undoSet(${i},${k})">${z.done ? `${z.kg ?? 0}×${z.reps}` : k + 1 + ". sorozat"}</i>`).join("")}<i class="add" onclick="addSet(${i})">+</i></div>
+  ${j >= 0 ? `<div class="steppers">
+    <div class="stepper"><label>Súly (kg)</label><div class="row"><button onclick="bump(${i},${j},'kg',-2.5)">−</button><input type="number" inputmode="decimal" step="0.5" value="${s.kg ?? ""}" placeholder="0" onchange="setSet(${i},${j},'kg',this.value)"><button onclick="bump(${i},${j},'kg',2.5)">+</button></div></div>
+    <div class="stepper"><label>${secs ? "Másodperc" : "Ismétlés"}</label><div class="row"><button onclick="bump(${i},${j},'reps',${secs ? -5 : -1})">−</button><input type="number" inputmode="numeric" value="${s.reps ?? ""}" onchange="setSet(${i},${j},'reps',this.value)"><button onclick="bump(${i},${j},'reps',${secs ? 5 : 1})">+</button></div></div></div>
+    <button class="pri huge" onclick="doneSet(${i},${j})">✓ ${j + 1}. sorozat kész</button>`
+    : allDone ? `<button class="pri huge" onclick="finishWorkout()">🏁 Edzés befejezése</button>` : `<button class="pri huge" onclick="gotoNext()">Következő gyakorlat ›</button>`}
+  <div class="row between fnav"><button onclick="gotoEx(${i - 1})" ${i === 0 ? "disabled" : ""}>‹ Előző</button><button onclick="gotoEx(${i + 1})" ${i === a.ex.length - 1 ? "disabled" : ""}>Következő ›</button></div>
+  <div style="text-align:center"><button class="ghost sm danger" onclick="cancelWorkout()">Edzés elvetése</button></div>`;
+}
+function gotoEx(k) { if (k < 0 || k >= S.active.ex.length) return; S.active.cur = k; save(); render(); scrollTo(0, 0); }
+function gotoNext() { const a = S.active; const k = a.ex.findIndex((x, n) => n > a.cur && x.sets.some(s => !s.done)); const k2 = k >= 0 ? k : a.ex.findIndex(x => x.sets.some(s => !s.done)); if (k2 >= 0) gotoEx(k2); else render(); }
+function bump(i, j, f, d) { const s = S.active.ex[i].sets[j]; s[f] = Math.max(0, r1((s[f] || 0) + d)); if (f === "kg") S.active.ex[i].sets.forEach((z, k) => { if (k > j && !z.done) z.kg = s.kg; }); save(); render(); }
 function setSet(i, j, f, v) {
   const sets = S.active.ex[i].sets, val = v === "" ? undefined : parseFloat(v.replace(",", "."));
-  const old = sets[j][f]; sets[j][f] = val;
-  if (f === "kg") for (let k = j + 1; k < sets.length; k++) if (!sets[k].done && (sets[k].kg == null || sets[k].kg === old)) sets[k].kg = val;
+  sets[j][f] = val;
+  if (f === "kg") for (let k = j + 1; k < sets.length; k++) if (!sets[k].done) sets[k].kg = val;
   save(); render();
 }
+function undoSet(i, k) { const s = S.active.ex[i].sets[k]; if (s.done && confirm("Visszavonod ezt a sorozatot, hogy javítsd?")) { s.done = false; s.pr = false; save(); render(); } }
 function doneSet(i, j) {
-  const e = S.active.ex[i], s = e.sets[j];
-  s.done = !s.done;
-  if (s.done) {
-    if (s.reps == null) s.reps = e.max;
-    if (s.kg == null && e.sug) s.kg = e.sug.kg;
-    const best = bestE1(e.id); s.pr = s.kg > 0 && best > 0 && e1rm(s.kg, s.reps) > best;
-    const ex = EX[e.id]; let rest = ex.type === "c" ? (e.slot === 0 ? 150 : 120) : 75;
-    const partner = e.ss && S.active.ex.find((x, k) => k !== i && x.ss === e.ss);
-    if (partner && e.ss && S.active.ex.indexOf(partner) > i) rest = 15;
-    startTimer(rest);
-  } else s.pr = false;
-  save(); render();
+  const a = S.active, e = a.ex[i], s = e.sets[j];
+  s.done = true; if (s.reps == null) s.reps = e.max; if (s.kg == null) s.kg = 0;
+  const best = bestE1(e.id); s.pr = s.kg > 0 && best > 0 && e1rm(s.kg, s.reps) > best;
+  if (s.pr) toast("🏆 Új egyéni rekord!");
+  const ex = EX[e.id]; let rest = ex.type === "c" ? (e.slot === 0 ? 150 : 120) : 75;
+  // Szuperszett: A1 után azonnal A2, utána pihenő
+  const pi = e.ss ? a.ex.findIndex((x, k) => k !== i && x.ss === e.ss) : -1;
+  let next = null;
+  if (pi >= 0 && a.ex[pi].sets.some(z => !z.done)) { next = pi; if (pi > i) rest = 15; }
+  else if (e.sets.some(z => !z.done)) next = i;
+  else { const k = a.ex.findIndex((x, n) => n > i && x.sets.some(z => !z.done)); next = k >= 0 ? k : a.ex.findIndex(x => x.sets.some(z => !z.done)); }
+  if (next != null && next >= 0) a.cur = next;
+  const allDone = a.ex.every(x => x.sets.every(z => z.done));
+  if (!allDone) startTimer(rest, next != null && next >= 0 ? EX[a.ex[next].id].name : "");
+  save(); render(); scrollTo(0, 0);
 }
-function addSet(i) { const e = S.active.ex[i]; const l = e.sets[e.sets.length - 1]; e.sets.push({ kg: l?.kg, done: false }); save(); render(); }
-function delSet(i) { S.active.ex[i].sets.pop(); save(); render(); }
+function addSet(i) { const e = S.active.ex[i]; const l = e.sets[e.sets.length - 1]; e.sets.push({ kg: l?.kg, reps: l?.reps ?? e.max, done: false }); save(); render(); }
 function finishWorkout() {
   const a = S.active; const doneSets = a.ex.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
-  if (!doneSets && !confirm("Egy sorozatot sem jelöltél késznek. Biztosan befejezed?")) return;
-  S.sessions.push({ date: a.date, key: a.key, name: a.name, mins: Math.round((Date.now() - a.start) / 6e4), ex: a.ex.map(e => ({ id: e.id, sets: e.sets.filter(s => s.done).map(s => ({ kg: s.kg || 0, reps: s.reps || 0, done: true })) })) });
+  const total = a.ex.reduce((n, e) => n + e.sets.length, 0);
+  if (doneSets < total && !confirm(`${total - doneSets} sorozat még hátra van. Biztosan befejezed?`)) return;
+  const prs = a.ex.reduce((n, e) => n + e.sets.filter(s => s.pr).length, 0);
+  const vol = a.ex.reduce((n, e) => n + e.sets.filter(s => s.done).reduce((m, s) => m + (s.kg || 0) * (s.reps || 0), 0), 0);
+  const mins = Math.round((Date.now() - a.start) / 6e4);
+  S.sessions.push({ date: a.date, key: a.key, name: a.name, mins, ex: a.ex.map(e => ({ id: e.id, sets: e.sets.filter(s => s.done).map(s => ({ kg: s.kg || 0, reps: s.reps || 0, done: true })) })) });
   S.nextIdx = a.idx + 1; S.active = null; stopTimer(); save();
-  toast(`Szép munka! ${doneSets} sorozat kész 💪`); render();
+  const ws = weekStart(today()), wk = S.sessions.filter(s => s.date >= ws).length;
+  go("ma");
+  modal(`<div style="text-align:center"><div style="font-size:56px">🎉</div><h2>Szép munka!</h2>
+    <div class="stats" style="margin:14px 0"><div class="stat"><span class="mute">Idő</span><b>${mins} perc</b></div><div class="stat"><span class="mute">Sorozat</span><b>${doneSets}</b></div>
+    <div class="stat"><span class="mute">Megmozgatott súly</span><b>${fmt(vol)} kg</b></div><div class="stat"><span class="mute">Új rekord</span><b>${prs} 🏆</b></div></div>
+    <div class="mute">Ezen a héten ez a ${wk}. edzésed a ${S.targets.gym}-ből.</div><button class="pri big full" style="margin-top:14px" onclick="closeModal()">Szuper</button></div>`);
 }
 function cancelWorkout() { if (confirm("Elveted a mai edzést? A beírt adatok elvesznek.")) { S.active = null; stopTimer(); save(); render(); } }
 
@@ -209,28 +252,30 @@ function openSwap(i) {
   const e = S.active.ex[i], m = EX[e.id].muscle;
   const opts = Object.values(EX).filter(x => x.muscle === m && x.id !== e.id);
   modal(`<h3>Csere: ${esc(EX[e.id].name)}</h3><div class="mute">Ugyanerre az izomra (${m}) ható gyakorlatok</div>
-  <div class="list">${opts.map(x => `<div class="row between"><div>${esc(x.name)}<div class="mute">${x.equip}</div></div><div class="row"><button class="sm" onclick="doSwap(${i},'${x.id}',false)">Csak ma</button><button class="sm pri" onclick="doSwap(${i},'${x.id}',true)">Végleg</button></div></div>`).join("")}</div>`);
+  <div class="exlist">${opts.map(x => `<div class="exrow">${fig(x.id, "thumb")}<div class="grow"><b>${esc(x.name)}</b><div class="mute">${x.equip}</div>
+    <div class="row" style="margin-top:6px"><button class="sm" onclick="doSwap(${i},'${x.id}',false)">Csak ma</button><button class="sm pri" onclick="doSwap(${i},'${x.id}',true)">Végleg</button></div></div></div>`).join("")}</div>`);
 }
 function doSwap(i, id, perm) {
   const e = S.active.ex[i]; e.id = id; const sg = suggest({ sets: e.sets.length, min: e.min, max: e.max }, EX[id]); e.sug = sg;
-  e.sets = e.sets.map(() => ({ kg: sg?.kg, done: false }));
+  e.sets = e.sets.map(s => s.done ? s : ({ kg: sg?.kg, reps: e.max, done: false }));
   if (perm) S.swaps[S.active.key + ":" + e.slot] = id;
   closeModal(); save(); render();
 }
-function showTip(id) { const x = EX[id]; modal(`<h3>${esc(x.name)}</h3><div class="mute">${x.muscle} · ${x.equip} · ${x.type === "c" ? "összetett" : "izolációs"}</div><p>${esc(x.tip)}</p><button onclick="closeModal()">Bezár</button>`); }
+function showTip(id) { const x = EX[id]; modal(`${fig(id, "bigfig")}<h3 style="margin-top:12px">${esc(x.name)}</h3><div class="mute">${x.muscle} · ${x.equip} · ${x.type === "c" ? "összetett" : "izolációs"}</div><p>${esc(x.tip)}</p><button class="full" onclick="closeModal()">Bezár</button>`); }
 
 function wProg() {
-  return PROGRAM.map(p => `<div class="card"><h3>${p.name}</h3><div class="list">${p.items.map((it, j) => { const x = exOf(p.key, j); const sw = S.swaps[p.key + ":" + j];
-    return `<div class="row between"><div>${it[4] ? `<span class="tag acc">SS-${it[4]}</span>` : ""}${esc(x.name)} <span class="mute">${it[1]}×${it[2]}–${it[3]}</span>${sw ? '<div class="mute">(cserélve)</div>' : ""}</div>${sw ? `<button class="ghost sm" onclick="unswap('${p.key}',${j})">Eredeti</button>` : ""}</div>`; }).join("")}</div></div>`).join("")
-    + `<div class="card mute">Szabályok: 1–3 ismétlés tartalékkal dolgozz. Ha minden sorozatban eléred a tartomány tetejét, az app következő alkalommal emelést javasol. Minden 6. hét könnyített (deload).</div>`;
+  return (S.active ? `<button class="pri big full" style="margin-bottom:12px" onclick="wView='today';render()">▶ Vissza az edzéshez</button>` : "")
+    + PROGRAM.map(p => `<div class="card"><h3>${p.name}</h3><div class="exlist">${p.items.map((it, j) => { const x = exOf(p.key, j); const sw = S.swaps[p.key + ":" + j];
+    return `<div class="exrow">${fig(x.id, "thumb")}<div class="grow"><b>${esc(x.name)}</b><div class="mute">${it[1]} × ${it[2]}–${it[3]}${it[4] ? ` · <span class="ss">párban ${it[4]}</span>` : ""}${sw ? " · cserélve" : ""}</div>${sw ? `<button class="ghost sm" onclick="unswap('${p.key}',${j})">Eredeti vissza</button>` : ""}</div></div>`; }).join("")}</div></div>`).join("")
+    + `<div class="card mute">Szabályok: 1–3 ismétlés tartalékkal dolgozz. Ha minden sorozatban eléred a tartomány tetejét, az app következő alkalommal emelést javasol. Minden 6. hét könnyített (deload). A „párban” jelölt gyakorlatokat felváltva csináld.</div>`;
 }
 function unswap(k, j) { delete S.swaps[k + ":" + j]; save(); render(); }
 
 let libFilter = "";
 function wLib() {
   const list = Object.values(EX).filter(x => !libFilter || x.muscle === libFilter);
-  return `<div class="row wrap" style="margin-bottom:10px"><span class="tag ${!libFilter ? "acc" : ""}" onclick="libFilter='';render()">mind</span>${MUSCLES.map(m => `<span class="tag ${libFilter === m ? "acc" : ""}" onclick="libFilter='${m}';render()">${m}</span>`).join("")}</div>
-  <div class="card list">${list.map(x => { const b = bestE1(x.id); return `<div onclick="showTip('${x.id}')"><b>${esc(x.name)}</b><div class="mute">${x.muscle} · ${x.equip}${b ? ` · becsült 1RM: ${r1(b)} kg` : ""}</div></div>`; }).join("")}</div>
+  return `<div class="chips"><button class="${!libFilter ? "on" : ""}" onclick="libFilter='';render()">mind</button>${MUSCLES.map(m => `<button class="${libFilter === m ? "on" : ""}" onclick="libFilter='${m}';render()">${m}</button>`).join("")}</div>
+  <div class="grid">${list.map(x => { const b = bestE1(x.id); return `<div class="tile" onclick="showTip('${x.id}')">${fig(x.id, "tilefig")}<b>${esc(x.name)}</b><div class="mute">${x.equip}${b ? ` · 1RM ${r1(b)} kg` : ""}</div></div>`; }).join("")}</div>
   <div class="card"><h3>Saját gyakorlat</h3><input id="cxn" placeholder="Név"><div class="row" style="margin-top:8px"><select id="cxm">${MUSCLES.map(m => `<option>${m}</option>`).join("")}</select><select id="cxt"><option value="c">összetett</option><option value="i">izolációs</option></select></div>
   <button class="sm" style="margin-top:8px" onclick="addCustomEx()">Hozzáadás</button></div>`;
 }
@@ -245,16 +290,18 @@ function wHist() {
     ${s.ex.filter(e => e.sets.length).map(e => `<div class="mute">${esc(EX[e.id]?.name || e.id)}: ${e.sets.map(z => `${z.kg}×${z.reps}`).join(", ")}</div>`).join("")}</div>`).join("");
 }
 
-// ---- Pihenő-számláló ----
+// ---- Pihenő-számláló (teljes képernyős) ----
 let T = null;
-function startTimer(sec) { T = { end: Date.now() + sec * 1000 }; tick(); }
+function startTimer(sec, next) { T = { end: Date.now() + sec * 1000, total: sec, next }; tick(); }
 function stopTimer() { T = null; renderTimer(); }
-function tick() { renderTimer(); if (!T) return; if (Date.now() >= T.end) { navigator.vibrate?.([300, 150, 300]); T = null; renderTimer(); toast("Pihenő vége, jöhet a következő sorozat!"); return; } setTimeout(tick, 500); }
+function tick() { renderTimer(); if (!T) return; if (Date.now() >= T.end) { navigator.vibrate?.([300, 150, 300]); T = null; renderTimer(); toast("Pihenő vége, jöhet a következő!"); return; } setTimeout(tick, 250); }
 function renderTimer() {
   let el = $("#timer"); if (!T) { el?.remove(); return; }
-  if (!el) { el = document.createElement("div"); el.id = "timer"; el.className = "timer"; document.body.appendChild(el); }
-  const s = Math.max(0, Math.ceil((T.end - Date.now()) / 1000));
-  el.innerHTML = `<span>⏱ Pihenő: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</span><span class="row"><button class="sm" onclick="T.end+=30000;renderTimer()">+30</button><button class="sm" onclick="stopTimer()">Kihagy</button></span>`;
+  if (!el) { el = document.createElement("div"); el.id = "timer"; el.className = "restov"; document.body.appendChild(el); }
+  const ms = Math.max(0, T.end - Date.now()), s = Math.ceil(ms / 1000), R = 90, C = 2 * Math.PI * R, p = ms / (T.total * 1000);
+  el.innerHTML = `<div class="mute2">PIHENŐ</div><div class="bigring"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="${R}" stroke="#1f2a33" stroke-width="10" fill="none"/><circle cx="100" cy="100" r="${R}" stroke="#38bdf8" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}" transform="rotate(-90 100 100)"/></svg>
+    <b>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</b></div>${T.next ? `<div class="mute2">Következik: <b style="color:#fff">${esc(T.next)}</b></div>` : ""}
+    <div class="row" style="gap:12px;margin-top:20px"><button onclick="T.end+=30000;T.total+=30;renderTimer()">+30 mp</button><button class="pri" onclick="stopTimer()">Kezdem ▶</button></div>`;
 }
 
 // ---- KAJA ----
@@ -397,7 +444,7 @@ function strength() {
 function vSettings() {
   const p = S.profile || { sex: "m", age: "", height: "", weight: "", bf: "", act: 1.55, deficit: 20 };
   const t = S.profile ? calcTargets(S.profile) : null;
-  return `<h1>${S.profile ? "Beállítások" : "Üdv az Edzőben! 💪"}</h1>${S.profile ? "" : '<div class="card mute">Add meg az adataidat, és az app kiszámolja a napi kalória- és makrócélodat.</div>'}
+  return `${S.profile ? `<button class="ghost" onclick="go('ma')">‹ Vissza</button>` : ""}<h1>${S.profile ? "Beállítások" : "Üdv az Edzőben! 💪"}</h1>${S.profile ? "" : '<div class="card mute">Add meg az adataidat, és az app kiszámolja a napi kalória- és makrócélodat.</div>'}
   <div class="card"><h3>Adataid</h3>
   <div class="row"><div class="grow"><label>Nem</label><select id="ps"><option value="m" ${p.sex === "m" ? "selected" : ""}>férfi</option><option value="f" ${p.sex === "f" ? "selected" : ""}>nő</option></select></div><div class="grow"><label>Életkor</label><input id="pa" type="number" value="${p.age}"></div></div>
   <div class="row"><div class="grow"><label>Magasság (cm)</label><input id="ph" type="number" value="${p.height}"></div><div class="grow"><label>Testsúly (kg)</label><input id="pw" type="number" step="0.1" value="${p.weight}"></div></div>
@@ -406,7 +453,11 @@ function vSettings() {
   <label>Deficit</label><select id="pdef">${[[10, "10% – lassú, izomépítésre jobb"], [15, "15%"], [20, "20% – javasolt"], [25, "25% – gyors, nehezebb"]].map(([v, l]) => `<option value="${v}" ${+p.deficit === v ? "selected" : ""}>${l}</option>`).join("")}</select>
   <button class="pri" style="margin-top:14px;width:100%" onclick="saveProfile()">Mentés és célok számítása</button></div>
   ${t ? `<div class="card"><h3>Napi célok</h3><div class="stats"><div class="stat"><span class="mute">Kalória</span><b>${fmt(S.targets.kcal)}</b></div><div class="stat"><span class="mute">Fehérje</span><b>${S.targets.p} g</b></div><div class="stat"><span class="mute">Szénhidrát</span><b>${S.targets.c} g</b></div><div class="stat"><span class="mute">Zsír</span><b>${S.targets.f} g</b></div></div>
-   <div class="mute" style="margin-top:8px">Alapanyagcsere ~${fmt(t.bmr)} kcal, becsült napi szükséglet ~${fmt(t.tdee)} kcal${S.profile.tdeeOverride ? " (valós adataidból)" : ""}. Várható fogyás ~${r1(t.tdee * S.profile.deficit / 100 * 7 / 7700)} kg/hét.</div>
+   <h3 style="margin-top:14px">Miért ennyi?</h3><div class="why">
+   <div><span>1</span><div><b>Alapanyagcsere: ${fmt(t.bmr)} kcal</b><div class="mute">Ennyit éget a tested nyugalomban. ${S.profile.bf ? "A zsírmentes tömegedből számolva (Katch–McArdle)." : "Korból, magasságból, súlyból (Mifflin–St Jeor). Testzsír %-kal pontosabb."}</div></div></div>
+   <div><span>2</span><div><b>Napi szükséglet: ${fmt(t.tdee)} kcal</b><div class="mute">${S.profile.tdeeOverride ? "A valós súlytrendedből és kajanaplódból számolva." : `Alapanyagcsere × ${S.profile.act} (edzés + lépések).`}</div></div></div>
+   <div><span>3</span><div><b>Cél: ${fmt(S.targets.kcal)} kcal (−${S.profile.deficit}%)</b><div class="mute">Kb. ${r1(t.tdee * S.profile.deficit / 100 * 7 / 7700)} kg fogyás hetente. Ennél nagyobb deficitnél már nehéz izmot építeni.</div></div></div>
+   <div><span>4</span><div><b>Makrók</b><div class="mute">Fehérje 2 g/kg (izommegtartás), zsír 0,8 g/kg (hormonok), a maradék szénhidrát (edzésenergia).</div></div></div></div>
    <div class="row"><div class="grow"><label>Víz (ml)</label><input type="number" value="${S.targets.water}" onchange="S.targets.water=+this.value;save()"></div><div class="grow"><label>Lépés</label><input type="number" value="${S.targets.steps}" onchange="S.targets.steps=+this.value;save()"></div></div></div>` : ""}
   <div class="card"><h3>Program</h3><label>Ciklus kezdete (a 6. hét deload)</label><input type="date" value="${S.programStart}" onchange="S.programStart=this.value;save()"></div>
   <div class="card"><h3>Biztonsági mentés</h3><div class="mute">Az adataid csak ezen a telefonon vannak. Havonta ments le egy fájlt (pl. Google Drive-ra), hogy telefoncserénél se vesszen el semmi.</div>
