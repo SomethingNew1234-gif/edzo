@@ -59,7 +59,8 @@ function calcTargets(p) {
   const bmr = p.bf ? 370 + 21.6 * p.weight * (1 - p.bf / 100) : 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === "f" ? -161 : 5);
   const tdee = (p.tdeeOverride || bmr * p.act);
   const kcal = Math.round(tdee * (1 - p.deficit / 100) / 10) * 10;
-  const prot = Math.round(p.weight * 2), fat = Math.round(p.weight * 0.8);
+  // Fehérje: testzsír ismeretében a zsírmentes tömegből (2,4 g/kg), különben 2 g/testsúlykg
+  const prot = Math.round(p.bf ? 2.4 * p.weight * (1 - p.bf / 100) : p.weight * 2), fat = Math.round(p.weight * 0.8);
   const carb = Math.max(50, Math.round((kcal - prot * 4 - fat * 9) / 4));
   return { kcal, p: prot, c: carb, f: fat, tdee: Math.round(tdee), bmr: Math.round(bmr) };
 }
@@ -457,7 +458,7 @@ function vSettings() {
    <div><span>1</span><div><b>Alapanyagcsere: ${fmt(t.bmr)} kcal</b><div class="mute">Ennyit éget a tested nyugalomban. ${S.profile.bf ? "A zsírmentes tömegedből számolva (Katch–McArdle)." : "Korból, magasságból, súlyból (Mifflin–St Jeor). Testzsír %-kal pontosabb."}</div></div></div>
    <div><span>2</span><div><b>Napi szükséglet: ${fmt(t.tdee)} kcal</b><div class="mute">${S.profile.tdeeOverride ? "A valós súlytrendedből és kajanaplódból számolva." : `Alapanyagcsere × ${S.profile.act} (edzés + lépések).`}</div></div></div>
    <div><span>3</span><div><b>Cél: ${fmt(S.targets.kcal)} kcal (−${S.profile.deficit}%)</b><div class="mute">Kb. ${r1(t.tdee * S.profile.deficit / 100 * 7 / 7700)} kg fogyás hetente. Ennél nagyobb deficitnél már nehéz izmot építeni.</div></div></div>
-   <div><span>4</span><div><b>Makrók</b><div class="mute">Fehérje 2 g/kg (izommegtartás), zsír 0,8 g/kg (hormonok), a maradék szénhidrát (edzésenergia).</div></div></div></div>
+   <div><span>4</span><div><b>Makrók</b><div class="mute">Fehérje ${S.profile.bf ? "2,4 g a zsírmentes tömeg minden kg-jára" : "2 g/testsúlykg"} (izommegtartás), zsír 0,8 g/kg (hormonok), a maradék szénhidrát (edzésenergia).</div></div></div></div>
    <div class="row"><div class="grow"><label>Víz (ml)</label><input type="number" value="${S.targets.water}" onchange="S.targets.water=+this.value;save()"></div><div class="grow"><label>Lépés</label><input type="number" value="${S.targets.steps}" onchange="S.targets.steps=+this.value;save()"></div></div></div>` : ""}
   <div class="card"><h3>Program</h3><label>Ciklus kezdete (a 6. hét deload)</label><input type="date" value="${S.programStart}" onchange="S.programStart=this.value;save()"></div>
   <div class="card"><h3>Biztonsági mentés</h3><div class="mute">Az adataid csak ezen a telefonon vannak. Havonta ments le egy fájlt (pl. Google Drive-ra), hogy telefoncserénél se vesszen el semmi.</div>
