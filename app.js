@@ -306,9 +306,9 @@ function renderTimer() {
 }
 
 // ---- KAJA ----
-
-// Kész étkezések (etrend-3-napos.md), egy érintéssel rögzíthetők
-const MEALS = [
+// Termékek: S.foods [{id,name,kcal,p,c,f (100 g-ra),barcode,lastG,used}]
+// Ételeim: S.meals [{id,e,name,items:[{name,g,kcal,p,c,f}]|null, kcal,p,c,f, used}]
+const SEED_MEALS = [
   { e: "🥣", name: "Zabkása skyrrel", kcal: 519, p: 36, c: 58, f: 15 },
   { e: "🍗", name: "Csirke-rizs-brokkoli", kcal: 633, p: 50, c: 69, f: 19 },
   { e: "🍝", name: "Bolognai tésztával", kcal: 610, p: 44, c: 62, f: 20 },
@@ -317,83 +317,173 @@ const MEALS = [
   { e: "🌯", name: "Pulykás wrap", kcal: 471, p: 46, c: 33, f: 16 },
   { e: "🥗", name: "Tonhalas krumplisaláta", kcal: 547, p: 45, c: 49, f: 19 },
 ];
-function logMeal(i) { const m = MEALS[i], k = foodDay || today(); day(k).foods.push({ name: m.e + " " + m.name, g: 1, meal: true, kcal: m.kcal, p: m.p, c: m.c, f: m.f }); save(); render(); toast(`${m.name} rögzítve`); }
+if (!S.meals) { S.meals = SEED_MEALS.map((m, i) => ({ id: "m" + i, items: null, ...m })); }
+S.foods.forEach((x, i) => (x.id ||= "p" + Date.now() + i));
+save();
+const uid = () => Math.random().toString(36).slice(2, 9);
+function mealTotals(m) {
+  if (!m.items) return { kcal: m.kcal, p: m.p, c: m.c, f: m.f };
+  const t = { kcal: 0, p: 0, c: 0, f: 0 }; m.items.forEach(x => { for (const k in t) t[k] += x[k] * x.g / 100; }); return t;
+}
 let foodDay = null;
 function vFood() {
   const k = foodDay || today(), d = day(k), f = sumFoods(k), t = S.targets;
-  const recent = S.foods.slice().sort((a, b) => (b.used || 0) - (a.used || 0)).slice(0, 12);
+  const meals = S.meals.slice().sort((a, b) => (b.used || 0) - (a.used || 0));
+  const prods = S.foods.slice().sort((a, b) => (b.used || 0) - (a.used || 0));
   return `<div class="row between"><button class="ghost" onclick="foodDay=addDays('${k}',-1);render()">‹</button><h1 style="margin:0">${k === today() ? "Ma" : k}</h1><button class="ghost" onclick="foodDay=addDays('${k}',1);render()" ${k >= today() ? "disabled" : ""}>›</button></div>
-  <div class="card"><div class="row between"><b>${fmt(f.kcal)} / ${fmt(t.kcal)} kcal</b><span class="mute">maradt: ${fmt(t.kcal - f.kcal)}</span></div>${bar(f.kcal, t.kcal)}
-   <div class="mute" style="margin-top:6px">F ${Math.round(f.p)}/${t.p} g · Sz ${Math.round(f.c)}/${t.c} g · Zs ${Math.round(f.f)}/${t.f} g</div></div>
-  <div class="row" style="margin-bottom:12px"><button class="pri grow" onclick="openAddFood()">+ Étel</button><button class="grow" onclick="openScan()">📷 Vonalkód</button></div>
-  <h2>Kész étkezések</h2><div class="meals">${MEALS.map((m, i) => `<button onclick="logMeal(${i})"><span>${m.e}</span><b>${m.name}</b><small>${m.kcal} kcal · ${m.p} g F</small></button>`).join("")}</div>
-  ${recent.length ? `<h2>Gyakori ételek</h2><div class="row wrap">${recent.map(x => `<span class="tag" onclick="quickFood(${S.foods.indexOf(x)})">${esc(x.name)} · ${x.lastG || 100} g</span>`).join("")}</div>` : ""}
-  <h2>Napló</h2><div class="card list">${d.foods.length ? d.foods.map((x, i) => `<div class="row between"><div>${esc(x.name)} ${x.meal ? "" : `<span class="mute">${x.g} g</span>`}<div class="mute">${fmt(x.kcal)} kcal · F ${r1(x.p)} · Sz ${r1(x.c)} · Zs ${r1(x.f)}</div></div><button class="ghost danger" onclick="delFood('${k}',${i})">✕</button></div>`).join("") : '<div class="mute">Még üres.</div>'}</div>`;
+  <div class="card"><div class="row between"><b style="font-size:20px">${fmt(f.kcal)} <span class="mute">/ ${fmt(t.kcal)} kcal</span></b><span class="mute">${t.kcal - f.kcal >= 0 ? "maradt " + fmt(t.kcal - f.kcal) : "+" + fmt(f.kcal - t.kcal) + " felett"}</span></div>${bar(f.kcal, t.kcal)}
+   <div class="macros">${[["Fehérje", f.p, t.p], ["Szénhidrát", f.c, t.c], ["Zsír", f.f, t.f]].map(([n, v, m]) => `<div><span class="mute">${n}</span><b>${Math.round(v)}<small>/${m} g</small></b>${bar(v, m)}</div>`).join("")}</div></div>
+  <div class="actions"><button class="pri" onclick="openScan('log')"><span>📷</span>Vonalkód</button><button onclick="openProduct({},'log')"><span>➕</span>Új termék</button><button onclick="openBuilder()"><span>🍳</span>Új étel</button></div>
+  <h2>Ételeim <span class="mute">· koppints, és rögzítve</span></h2>
+  <div class="meals">${meals.map(m => { const x = mealTotals(m); return `<button onclick="logMeal('${m.id}')"><span>${m.e || "🍽️"}</span><b>${esc(m.name)}</b><small>${Math.round(x.kcal)} kcal · ${Math.round(x.p)} g F</small></button>`; }).join("")}</div>
+  ${prods.length ? `<h2>Termékeim <span class="mute">· koppints, add meg a grammot</span></h2><div class="chipsw">${prods.map(x => `<button onclick="askGrams('${x.id}')">${esc(x.name)}</button>`).join("")}</div>` : ""}
+  <h2>${k === today() ? "Mai" : "A nap"} napló</h2><div class="card list">${d.foods.length ? d.foods.map((x, i) => `<div class="row between"><div>${esc(x.name)}${x.meal ? (x.portion && x.portion !== 1 ? ` <span class="mute">×${x.portion}</span>` : "") : ` <span class="mute">${x.g} g</span>`}<div class="mute">${fmt(x.kcal)} kcal · F ${Math.round(x.p)} · Sz ${Math.round(x.c)} · Zs ${Math.round(x.f)}</div></div><button class="ghost danger" onclick="delFood('${k}',${i})">✕</button></div>`).join("") : '<div class="mute">Még üres. Koppints egy ételre fent.</div>'}</div>
+  <details class="card"><summary><b>Ételek és termékek szerkesztése</b></summary>
+    <h3 style="margin-top:12px">Ételeim</h3><div class="list">${S.meals.map(m => `<div class="row between"><span>${m.e || "🍽️"} ${esc(m.name)}</span><span class="row"><button class="ghost sm" onclick="openBuilder('${m.id}')">Szerkeszt</button><button class="ghost sm danger" onclick="delMeal('${m.id}')">Töröl</button></span></div>`).join("")}</div>
+    <h3 style="margin-top:12px">Termékeim</h3><div class="list">${S.foods.length ? S.foods.map(x => `<div class="row between"><span>${esc(x.name)} <span class="mute">${Math.round(x.kcal)} kcal/100 g${x.barcode ? " · 📷" : ""}</span></span><span class="row"><button class="ghost sm" onclick="openProduct(S.foods.find(z=>z.id==='${x.id}'),'edit')">Szerkeszt</button><button class="ghost sm danger" onclick="delProduct('${x.id}')">Töröl</button></span></div>`).join("") : '<div class="mute">Még nincs termék. Olvass be egy vonalkódot, vagy add hozzá kézzel.</div>'}</div>
+  </details>`;
 }
 function delFood(k, i) { S.days[k].foods.splice(i, 1); save(); render(); }
-function openAddFood(pre = {}) {
-  modal(`<h3>Étel hozzáadása</h3>
-  <label>Keresés (Open Food Facts) vagy saját név</label><div class="row"><input id="fn" value="${esc(pre.name || "")}" placeholder="pl. zabpehely, csirkemell"><button class="sm" onclick="searchFood()">🔍</button></div>
+function logEntry(e) { day(foodDay || today()).foods.push(e); save(); render(); }
+function logMeal(id, portion = 1) {
+  const m = S.meals.find(x => x.id === id), t = mealTotals(m); m.used = (m.used || 0) + 1;
+  logEntry({ name: (m.e || "🍽️") + " " + m.name, meal: true, portion, g: 0, kcal: t.kcal * portion, p: t.p * portion, c: t.c * portion, f: t.f * portion });
+  toast(`${m.name} rögzítve ✓`);
+}
+function delMeal(id) { if (confirm("Törlöd ezt az ételt?")) { S.meals = S.meals.filter(x => x.id !== id); save(); render(); } }
+function delProduct(id) { if (confirm("Törlöd ezt a terméket?")) { S.foods = S.foods.filter(x => x.id !== id); save(); render(); } }
+
+// Gramm megadása egy termékhez (napló vagy étel összeállítás)
+function askGrams(id, target = "log") {
+  const x = S.foods.find(z => z.id === id), g = x.lastG || 100;
+  modal(`<h3>${esc(x.name)}</h3><div class="mute">${Math.round(x.kcal)} kcal · F ${r1(x.p)} · Sz ${r1(x.c)} · Zs ${r1(x.f)} / 100 g</div>
+  <div class="stepper" style="margin:14px 0"><label>Mennyiség (g)</label><div class="row"><button onclick="gStep(-10)">−</button><input id="gq" type="number" inputmode="decimal" value="${g}" oninput="gPrev()"><button onclick="gStep(10)">+</button></div></div>
+  <div class="row wrap" style="gap:6px">${[50, 100, 150, 200, 250].map(v => `<button class="sm" onclick="$('#gq').value=${v};gPrev()">${v} g</button>`).join("")}</div>
+  <div id="gprev" class="hint" data-id="${id}"></div>
+  <button class="pri huge" onclick="confirmGrams('${id}','${target}')">${target === "meal" ? "Hozzáadás az ételhez" : "Rögzítés ✓"}</button>`);
+  gPrev();
+}
+function gStep(d) { const i = $("#gq"); i.value = Math.max(0, (parseFloat(i.value) || 0) + d); gPrev(); }
+function gPrev() { const id = $("#gprev").dataset.id, x = S.foods.find(z => z.id === id), g = parseFloat($("#gq").value) || 0, m = g / 100; $("#gprev").innerHTML = `<b>${Math.round(x.kcal * m)} kcal</b> · F ${r1(x.p * m)} g · Sz ${r1(x.c * m)} g · Zs ${r1(x.f * m)} g`; }
+function confirmGrams(id, target) {
+  const x = S.foods.find(z => z.id === id), g = parseFloat($("#gq").value) || 0; if (!g) return;
+  x.lastG = g; x.used = (x.used || 0) + 1;
+  if (target === "meal") { draft.items.push({ name: x.name, g, kcal: x.kcal, p: x.p, c: x.c, f: x.f }); save(); return renderBuilder(); }
+  const m = g / 100; closeModal(); logEntry({ name: x.name, g, kcal: x.kcal * m, p: x.p * m, c: x.c * m, f: x.f * m }); toast(`${x.name} ${g} g rögzítve ✓`);
+}
+
+// Termék (új / szerkesztés). target: log | meal | edit
+function openProduct(pre = {}, target = "log") {
+  modal(`<h3>${pre.id ? "Termék szerkesztése" : "Új termék"}</h3>
+  <label>Név</label><div class="row"><input id="fn" value="${esc(pre.name || "")}" placeholder="pl. Zabpehely"><button class="sm" onclick="searchFood()" title="Keresés az adatbázisban">🔍</button></div>
   <div id="fres"></div>
-  <div class="mute" style="margin-top:10px">Tápérték 100 g-ra:</div>
-  <div class="row"><div class="grow"><label>kcal</label><input id="fk" type="number" inputmode="decimal" value="${pre.kcal ?? ""}"></div><div class="grow"><label>Fehérje</label><input id="fp" type="number" inputmode="decimal" value="${pre.p ?? ""}"></div></div>
-  <div class="row"><div class="grow"><label>Szénhidrát</label><input id="fc" type="number" inputmode="decimal" value="${pre.c ?? ""}"></div><div class="grow"><label>Zsír</label><input id="ff" type="number" inputmode="decimal" value="${pre.f ?? ""}"></div></div>
-  <label>Mennyiség (g)</label><input id="fg" type="number" inputmode="decimal" value="${pre.lastG || 100}">
-  <input id="fb" type="hidden" value="${esc(pre.barcode || "")}">
-  <div class="row" style="margin-top:14px"><button onclick="closeModal()">Mégse</button><button class="pri grow" onclick="saveFood()">Hozzáadás</button></div>`);
+  <div class="mute" style="margin-top:10px">Tápérték 100 g-ra (a csomagolás hátulján):</div>
+  <div class="row"><div class="grow"><label>kcal</label><input id="fk" type="number" inputmode="decimal" value="${pre.kcal != null ? r1(pre.kcal) : ""}"></div><div class="grow"><label>Fehérje</label><input id="fp" type="number" inputmode="decimal" value="${pre.p != null ? r1(pre.p) : ""}"></div></div>
+  <div class="row"><div class="grow"><label>Szénhidrát</label><input id="fc" type="number" inputmode="decimal" value="${pre.c != null ? r1(pre.c) : ""}"></div><div class="grow"><label>Zsír</label><input id="ff" type="number" inputmode="decimal" value="${pre.f != null ? r1(pre.f) : ""}"></div></div>
+  <input id="fb" type="hidden" value="${esc(pre.barcode || "")}">${pre.barcode ? `<div class="mute" style="margin-top:6px">📷 Vonalkód: ${esc(pre.barcode)}</div>` : ""}
+  <button class="pri huge" onclick="saveProduct('${pre.id || ""}','${target}')">${target === "edit" ? "Mentés" : target === "meal" ? "Mentés és hozzáadás az ételhez" : "Mentés és rögzítés"}</button>
+  <button class="full" style="margin-top:8px" onclick="${target === "meal" ? "renderBuilder()" : "closeModal()"}">Mégse</button>`);
 }
 const num = id => parseFloat(($(id).value || "0").replace(",", ".")) || 0;
-function saveFood() {
+function saveProduct(id, target) {
   const name = $("#fn").value.trim(); if (!name) return toast("Adj meg egy nevet");
-  const per = { name, kcal: num("#fk"), p: num("#fp"), c: num("#fc"), f: num("#ff"), barcode: $("#fb").value }, g = num("#fg") || 100;
-  logFood(per, g); closeModal();
+  if (!$("#fk").value) return toast("Add meg a kalóriát 100 g-ra");
+  const data = { name, kcal: num("#fk"), p: num("#fp"), c: num("#fc"), f: num("#ff"), barcode: $("#fb").value || undefined };
+  let x = id && S.foods.find(z => z.id === id);
+  if (!x) x = S.foods.find(z => (data.barcode && z.barcode === data.barcode) || z.name.toLowerCase() === name.toLowerCase());
+  if (x) Object.assign(x, data); else { x = { id: "p" + uid(), ...data }; S.foods.push(x); }
+  save();
+  if (target === "edit") { closeModal(); render(); return toast("Mentve"); }
+  askGrams(x.id, target);
 }
-function logFood(per, g) {
-  const k = foodDay || today(), m = g / 100;
-  day(k).foods.push({ name: per.name, g, kcal: per.kcal * m, p: per.p * m, c: per.c * m, f: per.f * m });
-  let s = S.foods.find(x => x.name.toLowerCase() === per.name.toLowerCase());
-  if (!s) { s = { ...per }; S.foods.push(s); } else Object.assign(s, { kcal: per.kcal, p: per.p, c: per.c, f: per.f });
-  s.used = (s.used || 0) + 1; s.lastG = g; save(); render(); toast(`${per.name} hozzáadva`);
-}
-function quickFood(i) { openAddFood(S.foods[i]); }
 async function searchFood() {
   const q = $("#fn").value.trim(); if (!q) return; const box = $("#fres"); box.innerHTML = '<div class="mute">Keresés…</div>';
-  const local = S.foods.filter(x => x.name.toLowerCase().includes(q.toLowerCase()));
   try {
     const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&json=1&page_size=15&fields=product_name,brands,nutriments,code`);
-    const j = await r.json(); window._fr = [...local.map(x => ({ ...x, src: "saját" })), ...(j.products || []).map(offMap).filter(Boolean)];
-  } catch { window._fr = local.map(x => ({ ...x, src: "saját" })); }
-  box.innerHTML = window._fr.length ? `<div class="list">${window._fr.map((x, i) => `<div onclick="pickFood(${i})"><b>${esc(x.name)}</b><div class="mute">${Math.round(x.kcal)} kcal · F ${r1(x.p)} · Sz ${r1(x.c)} · Zs ${r1(x.f)} /100 g ${x.src ? "· " + x.src : ""}</div></div>`).join("")}</div>` : '<div class="mute">Nincs találat. Írd be kézzel a tápértéket a csomagolásról.</div>';
+    const j = await r.json(); window._fr = (j.products || []).map(offMap).filter(Boolean);
+  } catch { window._fr = []; }
+  box.innerHTML = window._fr.length ? `<div class="list">${window._fr.map((x, i) => `<div onclick="pickFood(${i})"><b>${esc(x.name)}</b><div class="mute">${Math.round(x.kcal)} kcal · F ${r1(x.p)} · Sz ${r1(x.c)} · Zs ${r1(x.f)} /100 g</div></div>`).join("")}</div>` : '<div class="mute">Nincs találat. Írd be kézzel a csomagolásról.</div>';
 }
 function offMap(p) {
   const n = p.nutriments || {}; const kcal = n["energy-kcal_100g"] ?? (n["energy_100g"] ? n["energy_100g"] / 4.184 : null);
   if (kcal == null || !p.product_name) return null;
   return { name: p.product_name + (p.brands ? ` (${p.brands.split(",")[0]})` : ""), kcal: +kcal, p: +(n.proteins_100g || 0), c: +(n.carbohydrates_100g || 0), f: +(n.fat_100g || 0), barcode: p.code };
 }
-function pickFood(i) { const x = window._fr[i]; ["fn", "fk", "fp", "fc", "ff"].forEach((id, j) => ($("#" + id).value = j ? r1([x.kcal, x.p, x.c, x.f][j - 1]) : x.name)); $("#fb").value = x.barcode || ""; $("#fres").innerHTML = ""; if (x.lastG) $("#fg").value = x.lastG; }
-async function lookupBarcode(code) {
-  const own = S.foods.find(x => x.barcode === code); if (own) return openAddFood(own);
-  toast("Keresés: " + code);
+function pickFood(i) { const x = window._fr[i]; $("#fn").value = x.name; $("#fk").value = r1(x.kcal); $("#fp").value = r1(x.p); $("#fc").value = r1(x.c); $("#ff").value = r1(x.f); if (!$("#fb").value) $("#fb").value = x.barcode || ""; $("#fres").innerHTML = ""; }
+
+// Vonalkód: saját termék -> gramm; különben Open Food Facts -> új termék előtöltve
+async function lookupBarcode(code, target) {
+  code = String(code || "").trim(); if (!code) return;
+  const own = S.foods.find(x => x.barcode === code); if (own) return askGrams(own.id, target);
+  modal(`<h3>Keresés…</h3><div class="mute">Vonalkód: ${esc(code)}</div>`);
   try {
     const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,brands,nutriments,code`);
     const j = await r.json(); const m = j.product && offMap({ ...j.product, code });
-    if (m) return openAddFood(m);
+    if (m) { openProduct(m, target); return toast("Megtaláltam! Ellenőrizd és mentsd."); }
   } catch {}
-  toast("Nem találtam, add meg kézzel"); openAddFood({ barcode: code });
+  openProduct({ barcode: code }, target); toast("Nincs az adatbázisban, írd be a csomagolásról");
 }
-let stream = null;
-async function openScan() {
-  modal(`<h3>Vonalkód</h3><video id="vid" playsinline muted></video><div class="mute" id="scanmsg" style="margin:8px 0">Tartsd a kamerát a vonalkódra.</div>
-  <label>Vagy írd be a számot</label><div class="row"><input id="bc" inputmode="numeric"><button class="pri sm" onclick="closeModal();lookupBarcode($('#bc').value.trim())">Keres</button></div>
-  <button style="margin-top:12px" onclick="closeModal()">Bezár</button>`);
-  if (!("BarcodeDetector" in window)) { $("#vid").style.display = "none"; $("#scanmsg").textContent = "Ez a böngésző nem támogatja a kamerás olvasást (iPhone-on ez gyakori). Írd be a vonalkód számát."; return; }
+let stream = null, zx = null;
+function loadZXing() { return window.ZXing ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "zxing.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function openScan(target = "log") {
+  modal(`<h3>📷 Vonalkód beolvasása</h3><div class="scanbox"><video id="vid" playsinline muted autoplay></video><i></i></div>
+  <div class="mute" id="scanmsg" style="margin:8px 0;text-align:center">Tartsd a vonalkódot a keretbe.</div>
+  <label>Vagy írd be a számot</label><div class="row"><input id="bc" inputmode="numeric"><button class="pri sm" onclick="lookupBarcode($('#bc').value,'${target}')">Keres</button></div>
+  <button class="full" style="margin-top:12px" onclick="${target === "meal" ? "renderBuilder()" : "closeModal()"}">Mégse</button>`);
+  const v = $("#vid"); let done = false;
+  const hit = code => { if (done) return; done = true; navigator.vibrate?.(80); stopScan(); lookupBarcode(code, target); };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-    const v = $("#vid"); v.srcObject = stream; await v.play();
-    const det = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
-    const loop = async () => { if (!stream) return; try { const c = await det.detect(v); if (c.length) { const code = c[0].rawValue; closeModal(); return lookupBarcode(code); } } catch {} requestAnimationFrame(loop); };
-    loop();
-  } catch { $("#scanmsg").textContent = "A kamerát nem sikerült elindítani. Írd be a számot."; }
+    if ("BarcodeDetector" in window) {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      v.srcObject = stream; await v.play();
+      const det = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+      const loop = async () => { if (!stream || done) return; try { const c = await det.detect(v); if (c.length) return hit(c[0].rawValue); } catch {} requestAnimationFrame(loop); };
+      loop();
+    } else {
+      await loadZXing();
+      const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]);
+      zx = new ZXing.BrowserMultiFormatReader(hints);
+      await zx.decodeFromConstraints({ video: { facingMode: "environment" } }, v, res => { if (res) hit(res.getText()); });
+    }
+  } catch (e) { const m = $("#scanmsg"); if (m) m.textContent = "A kamerát nem sikerült elindítani. Engedélyezd a kamerát a böngészőnek, vagy írd be a számot."; }
+}
+function stopScan() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } if (zx) { try { zx.reset(); } catch {} zx = null; } }
+
+// Étel összeállítása termékekből
+let draft = null;
+const EMOJIS = ["🍽️", "🥣", "🍗", "🍝", "🥗", "🌯", "🍳", "🥪", "🍚", "🥩", "🐟", "🍌", "🥤"];
+function openBuilder(id) {
+  const m = id && S.meals.find(x => x.id === id);
+  draft = m ? { id: m.id, e: m.e, name: m.name, items: m.items ? m.items.map(x => ({ ...x })) : [], fixed: m.items ? null : { kcal: m.kcal, p: m.p, c: m.c, f: m.f } } : { e: "🍽️", name: "", items: [] };
+  renderBuilder();
+}
+function renderBuilder() {
+  stopScan();
+  const t = draft.items.length || !draft.fixed ? mealTotals({ items: draft.items }) : draft.fixed;
+  modal(`<h3>${draft.id ? "Étel szerkesztése" : "Új étel összeállítása"}</h3>
+  <label>Név</label><input id="mn" value="${esc(draft.name)}" placeholder="pl. Csirkés rizs" oninput="draft.name=this.value">
+  <div class="emojis">${EMOJIS.map(e => `<button class="${draft.e === e ? "on" : ""}" onclick="draft.e='${e}';renderBuilder()">${e}</button>`).join("")}</div>
+  <h3 style="margin-top:12px">Hozzávalók</h3>
+  ${draft.fixed && !draft.items.length ? `<div class="mute">Ez egy kész étel fix tápértékkel. Ha hozzávalókat adsz hozzá, azokból számol.</div>` : ""}
+  <div class="list">${draft.items.map((x, i) => `<div class="row between"><div class="grow">${esc(x.name)}<div class="mute">${Math.round(x.kcal * x.g / 100)} kcal</div></div><input type="number" inputmode="decimal" value="${x.g}" style="width:80px;text-align:center" onchange="draft.items[${i}].g=parseFloat(this.value)||0;renderBuilder()"><span class="mute" style="margin:0 6px">g</span><button class="ghost danger" onclick="draft.items.splice(${i},1);renderBuilder()">✕</button></div>`).join("")}</div>
+  <div class="actions" style="margin-top:10px"><button onclick="openScan('meal')"><span>📷</span>Beolvasás</button><button onclick="pickProduct()"><span>📦</span>Termékeim</button><button onclick="openProduct({},'meal')"><span>➕</span>Új termék</button></div>
+  <div class="hint" style="text-align:center"><b>${Math.round(t.kcal)} kcal</b> · F ${Math.round(t.p)} g · Sz ${Math.round(t.c)} g · Zs ${Math.round(t.f)} g</div>
+  <button class="pri huge" onclick="saveMeal(true)">Mentés és rögzítés mára</button>
+  <button class="full" style="margin-top:8px" onclick="saveMeal(false)">Csak mentés</button>`);
+}
+function pickProduct() {
+  const list = S.foods.slice().sort((a, b) => (b.used || 0) - (a.used || 0));
+  modal(`<h3>Válassz terméket</h3><input placeholder="Szűrés…" oninput="document.querySelectorAll('#pp>div').forEach(d=>d.style.display=d.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')">
+  <div class="list" id="pp">${list.length ? list.map(x => `<div onclick="askGrams('${x.id}','meal')"><b>${esc(x.name)}</b><div class="mute">${Math.round(x.kcal)} kcal/100 g</div></div>`).join("") : '<div class="mute">Még nincs terméked. Olvass be egyet, vagy add hozzá kézzel.</div>'}</div>
+  <button class="full" style="margin-top:12px" onclick="renderBuilder()">Vissza</button>`);
+}
+function saveMeal(logIt) {
+  draft.name = ($("#mn")?.value || draft.name).trim(); if (!draft.name) return toast("Adj nevet az ételnek");
+  if (!draft.items.length && !draft.fixed) return toast("Adj hozzá legalább egy hozzávalót");
+  const m = { id: draft.id || "m" + uid(), e: draft.e, name: draft.name, items: draft.items.length ? draft.items : null, ...(draft.items.length ? {} : draft.fixed) };
+  const i = S.meals.findIndex(x => x.id === m.id); if (i >= 0) S.meals[i] = { ...S.meals[i], ...m, items: m.items }; else S.meals.unshift(m);
+  save(); closeModal(); draft = null;
+  if (logIt) logMeal(m.id); else { render(); toast("Étel elmentve"); }
 }
 
 // ---- HALADÁS ----
@@ -499,7 +589,7 @@ function importData(f) {
 
 // ---- Modal ----
 function modal(html) { closeModal(); const m = document.createElement("div"); m.className = "modal"; m.id = "modal"; m.innerHTML = `<div class="sheet">${html}</div>`; m.onclick = e => { if (e.target === m) closeModal(); }; document.body.appendChild(m); }
-function closeModal() { $("#modal")?.remove(); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+function closeModal() { $("#modal")?.remove(); stopScan(); }
 
 
 function codeOK() { if (applyCode(document.getElementById("code").value)) render(); }
