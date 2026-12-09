@@ -306,6 +306,18 @@ function renderTimer() {
 }
 
 // ---- KAJA ----
+
+// Kész étkezések (etrend-3-napos.md), egy érintéssel rögzíthetők
+const MEALS = [
+  { e: "🥣", name: "Zabkása skyrrel", kcal: 519, p: 36, c: 58, f: 15 },
+  { e: "🍗", name: "Csirke-rizs-brokkoli", kcal: 633, p: 50, c: 69, f: 19 },
+  { e: "🍝", name: "Bolognai tésztával", kcal: 610, p: 44, c: 62, f: 20 },
+  { e: "🍌", name: "Túró banánnal, dióval", kcal: 418, p: 38, c: 37, f: 15 },
+  { e: "🥚", name: "Tojásos tál", kcal: 386, p: 29, c: 32, f: 15 },
+  { e: "🌯", name: "Pulykás wrap", kcal: 471, p: 46, c: 33, f: 16 },
+  { e: "🥗", name: "Tonhalas krumplisaláta", kcal: 547, p: 45, c: 49, f: 19 },
+];
+function logMeal(i) { const m = MEALS[i], k = foodDay || today(); day(k).foods.push({ name: m.e + " " + m.name, g: 1, meal: true, kcal: m.kcal, p: m.p, c: m.c, f: m.f }); save(); render(); toast(`${m.name} rögzítve`); }
 let foodDay = null;
 function vFood() {
   const k = foodDay || today(), d = day(k), f = sumFoods(k), t = S.targets;
@@ -314,8 +326,9 @@ function vFood() {
   <div class="card"><div class="row between"><b>${fmt(f.kcal)} / ${fmt(t.kcal)} kcal</b><span class="mute">maradt: ${fmt(t.kcal - f.kcal)}</span></div>${bar(f.kcal, t.kcal)}
    <div class="mute" style="margin-top:6px">F ${Math.round(f.p)}/${t.p} g · Sz ${Math.round(f.c)}/${t.c} g · Zs ${Math.round(f.f)}/${t.f} g</div></div>
   <div class="row" style="margin-bottom:12px"><button class="pri grow" onclick="openAddFood()">+ Étel</button><button class="grow" onclick="openScan()">📷 Vonalkód</button></div>
+  <h2>Kész étkezések</h2><div class="meals">${MEALS.map((m, i) => `<button onclick="logMeal(${i})"><span>${m.e}</span><b>${m.name}</b><small>${m.kcal} kcal · ${m.p} g F</small></button>`).join("")}</div>
   ${recent.length ? `<h2>Gyakori ételek</h2><div class="row wrap">${recent.map(x => `<span class="tag" onclick="quickFood(${S.foods.indexOf(x)})">${esc(x.name)} · ${x.lastG || 100} g</span>`).join("")}</div>` : ""}
-  <h2>Napló</h2><div class="card list">${d.foods.length ? d.foods.map((x, i) => `<div class="row between"><div>${esc(x.name)} <span class="mute">${x.g} g</span><div class="mute">${fmt(x.kcal)} kcal · F ${r1(x.p)} · Sz ${r1(x.c)} · Zs ${r1(x.f)}</div></div><button class="ghost danger" onclick="delFood('${k}',${i})">✕</button></div>`).join("") : '<div class="mute">Még üres.</div>'}</div>`;
+  <h2>Napló</h2><div class="card list">${d.foods.length ? d.foods.map((x, i) => `<div class="row between"><div>${esc(x.name)} ${x.meal ? "" : `<span class="mute">${x.g} g</span>`}<div class="mute">${fmt(x.kcal)} kcal · F ${r1(x.p)} · Sz ${r1(x.c)} · Zs ${r1(x.f)}</div></div><button class="ghost danger" onclick="delFood('${k}',${i})">✕</button></div>`).join("") : '<div class="mute">Még üres.</div>'}</div>`;
 }
 function delFood(k, i) { S.days[k].foods.splice(i, 1); save(); render(); }
 function openAddFood(pre = {}) {
