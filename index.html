@@ -67,10 +67,11 @@ video{width:100%;border-radius:12px;background:#000}
 .icon{background:var(--card);width:44px;height:44px;border-radius:50%;padding:0;font-size:20px}
 .fig{position:relative;overflow:hidden;background:#1f262f;border-radius:12px;flex:none}
 .fig img{position:absolute;inset:6%;width:88%;height:88%;object-fit:contain;opacity:0}
-.fig img.f1{animation:fa 3.2s infinite}.fig img.f2{animation:fb 3.2s infinite}.fig img.f3{animation:fc 3.2s infinite}
-@keyframes fa{0%,22%{opacity:1}25%,97%{opacity:0}100%{opacity:1}}
-@keyframes fb{0%,22%{opacity:0}25%,47%{opacity:1}50%,72%{opacity:0}75%,97%{opacity:1}100%{opacity:0}}
-@keyframes fc{0%,47%{opacity:0}50%,72%{opacity:1}75%,100%{opacity:0}}
+.fig img.f1{opacity:1}
+.bigfig img.f1{animation:fa 4s ease-in-out infinite}.bigfig img.f3{animation:fc 4s ease-in-out infinite}
+.herofig img.f1{animation:fa 4s ease-in-out infinite}.herofig img.f3{animation:fc 4s ease-in-out infinite}
+@keyframes fa{0%,40%{opacity:1}50%,90%{opacity:0}100%{opacity:1}}
+@keyframes fc{0%,40%{opacity:0}50%,90%{opacity:1}100%{opacity:0}}
 .figwrap{display:grid;grid-template-columns:1.5fr 1fr;gap:8px;align-items:stretch}
 .figwrap .bigfig{aspect-ratio:auto;height:100%;min-height:210px}
 .mapbox{background:#1f262f;border-radius:18px;padding:10px 6px 4px;display:flex;align-items:center}
