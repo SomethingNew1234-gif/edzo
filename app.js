@@ -460,7 +460,7 @@ function vSettings() {
    <div><span>3</span><div><b>Cél: ${fmt(S.targets.kcal)} kcal (−${S.profile.deficit}%)</b><div class="mute">Kb. ${r1(t.tdee * S.profile.deficit / 100 * 7 / 7700)} kg fogyás hetente. Ennél nagyobb deficitnél már nehéz izmot építeni.</div></div></div>
    <div><span>4</span><div><b>Makrók</b><div class="mute">Fehérje ${S.profile.bf ? "2,4 g a zsírmentes tömeg minden kg-jára" : "2 g/testsúlykg"} (izommegtartás), zsír 0,8 g/kg (hormonok), a maradék szénhidrát (edzésenergia).</div></div></div></div>
    <div class="row"><div class="grow"><label>Víz (ml)</label><input type="number" value="${S.targets.water}" onchange="S.targets.water=+this.value;save()"></div><div class="grow"><label>Lépés</label><input type="number" value="${S.targets.steps}" onchange="S.targets.steps=+this.value;save()"></div></div></div>` : ""}
-  <div class="card"><h3>Beállító kód</h3><div class="mute">Ha kaptál kódot az edződtől, ide másold be, és minden adat beállítódik.</div><div class="row" style="margin-top:8px"><input id="code" placeholder="pl. 93.2-32-184-24-m-1.55-25"><button class="pri sm" onclick="if(applyCode($('#code').value))render()">OK</button></div></div>
+  <div class="card"><h3>Beállító kód</h3><div class="mute">Ha kaptál kódot az edződtől, ide másold be, és minden adat beállítódik.</div><div class="row" style="margin-top:8px"><input id="code" placeholder="pl. 93.2-32-184-24-m-1.55-25"><button class="pri sm" onclick="codeOK()">OK</button></div></div>
   <div class="card"><h3>Program</h3><label>Ciklus kezdete (a 6. hét deload)</label><input type="date" value="${S.programStart}" onchange="S.programStart=this.value;save()"></div>
   <div class="card"><h3>Biztonsági mentés</h3><div class="mute">Az adataid csak ezen a telefonon vannak. Havonta ments le egy fájlt (pl. Google Drive-ra), hogy telefoncserénél se vesszen el semmi.</div>
    <div class="row" style="margin-top:10px"><button class="grow" onclick="exportData()">⬇️ Mentés fájlba</button><button class="grow" onclick="$('#imp').click()">⬆️ Visszatöltés</button></div>
@@ -489,6 +489,7 @@ function modal(html) { closeModal(); const m = document.createElement("div"); m.
 function closeModal() { $("#modal")?.remove(); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
 
 
+function codeOK() { if (applyCode(document.getElementById("code").value)) render(); }
 // Beállító kód: "súly-testzsír-magasság-kor-nem-aktivitás-deficit", pl. 93.2-32-184-24-m-1.55-25
 function applyCode(code) {
   const m = String(code || "").trim().split(/[-_ ]/);
